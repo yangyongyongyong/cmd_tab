@@ -1,126 +1,122 @@
-# cmd_tab — 当前屏幕内 Cmd+Tab 应用切换器
+# 当前屏幕内 Cmd+Tab 应用切换器（原生 Swift 轻量 App）
 
-这个项目用 Karabiner-Elements + Hammerspoon 替换 macOS 原生 `Cmd+Tab` 行为，让应用切换限定在当前屏幕内。
+本项目为 macOS 提供“限定在当前屏幕内”的 `Cmd+Tab` 应用与窗口切换器。已按 **纯原生 Swift + AppKit 单体轻量应用（方案 1）** 重构：**零外部 App 依赖**，不再需要安装或后台运行 Karabiner-Elements 与 Hammerspoon。
 
-原生 macOS 的 `Cmd+Tab` 是全局 App MRU 列表。多屏场景下，如果上一个 App 在另一个屏幕，切换会直接跳到另一个屏幕。本项目的目标是让 `Cmd+Tab` 更符合多屏工作流：在哪个屏幕工作，就优先在这个屏幕内切换 App。
+原生 macOS 的 `Cmd+Tab` 是全局 App MRU 列表，多屏场景下如果上一个 App 在另一个屏幕，切换会直接跳到其他屏幕。`CmdTab.app` 通过系统原生 `CGEventTap` 拦截 `Cmd+Tab` / `Cmd+Shift+Tab`，提供多屏友好的快速切换体验，并带有控制窗口与菜单栏开关，可随时一键切换“开启当前屏幕切换 / 关闭恢复官方 `Cmd+Tab`”。
 
-## 当前行为
+## 核心特性
 
-- `Cmd+Tab`：打开当前屏幕 App 切换器，并选中下一个 App。
-- 快速按下并释放 `Cmd+Tab`：直接切换，不绘制悬浮面板。
-- 按住 `Cmd` 超过约 `0.3s`：才显示悬浮面板。
-- 按住 `Cmd` 连续按 `Tab`：继续向更老的 App 移动。
-- `Cmd+Shift+Tab`：反向移动。
-- 松开 `Cmd`：切到当前选中的 App。
-- `Esc`：取消本次切换；如果出现残留面板，也会强制清理。
-- `Return`：确认当前选中项。
-- `I`：面板打开时切换是否显示最小化窗口。
-- 鼠标点击悬浮框里的 App 图标：直接切到对应 App。
-- 鼠标悬停到当前屏幕行的 App 图标块：先选中该 App，松开 `Cmd` 后切过去。
-- 面板打开时按 `1-9`：直接切到当前可见区域中对应编号的 App。
-- 如果其他屏幕也有 App，悬浮面板会按屏幕分多行展示。
-- 如果 macOS 显示器排列是上下堆叠，面板行顺序会按真实上下位置展示；左右排列时仍保持当前屏幕优先。
-- 键盘切换仍只在当前屏幕行内循环，鼠标点击其他屏幕行的 App 或窗口 tile 才会跨屏切换。
-- 所有屏幕行都会把多窗口 App 展开成多个窗口 tile，共用同一个 App 图标。
-- 多窗口 tile 不显示 App 名，只显示窗口标题，最多两行；两行放不下时才省略。
-- 默认只显示标准可见窗口；勾选底部“显示最小化窗口”或按 `I` 后，会把最小化窗口也纳入候选，并用“最小”角标标识。
-- 通过切换器聚焦的窗口会自动铺满当前屏幕可用区域，不进入 macOS 全屏，也不遮住菜单栏和 Dock。
-- 右键 App 图标：打开管理菜单，支持隐藏 App、关闭当前窗口、退出 App、取消。
-- 按住 `Option` 右键 App 图标：菜单额外显示强制退出。
-- 左键拖动 App 图标或窗口 tile 到其他屏幕行：把对应窗口移动到目标屏幕。
-- 拖动时 App ghost 会跟随鼠标，目标屏幕行会高亮；释放在原屏幕行或空白处会取消移动。
-
-## 安装
-
-```bash
-git clone https://github.com/yangyongyongyong/cmd_tab.git
-cd cmd_tab
-./scripts/install.sh
-```
-
-安装脚本会：
-
-- 安装 `hammerspoon` 和 `karabiner-elements`。
-- 备份现有 `~/.hammerspoon/init.lua` 和 `~/.config/karabiner/karabiner.json`。
-- 写入本项目的 Hammerspoon 和 Karabiner 配置。
-- 打开 Hammerspoon 和 Karabiner-Elements。
-
-首次安装后，需要在系统设置里授权：
-
-- 给 Hammerspoon 开启辅助功能权限。
-- 如果 `Cmd` 释放无法被监听，给 Hammerspoon 开启输入监控权限。
-- 给 Karabiner-Elements 按提示开启所需权限。
+- **零第三方依赖**：单进程用户态 `.app`（约 590 KB），不安装虚拟键盘驱动（DriverKit）或后台 root 服务。
+- **App 控制页面 + 菜单栏托盘**：
+  - 打开 `CmdTab.app` 即可进入原生控制面板，支持一键**开启 / 关闭**拦截服务。
+  - **开启时**：`Cmd+Tab` / `Cmd+Shift+Tab` 由 `CmdTab` 接管，限定当前屏幕切换。
+  - **关闭时**：底层彻底卸载 `CGEventTap`，按键直接透传给系统，**macOS 官方原生 `Cmd+Tab` 行为立即生效**。
+  - 控制面板内可直接配置（默认均已按当前常用习惯预设）：开启切换服务、自动铺满可用区域（默认开）、显示最小化窗口（默认开）、优先以鼠标所在屏幕作为当前屏幕（默认开，无需点击鼠标即可跟随指针所在屏弹出）、**新 App 默认打开屏幕**（默认固定到内建/主屏幕，不自动铺满）、开机自动启动（默认开，`SMAppService`），并实时检查辅助功能 / 输入监控权限状态。
+- **新 App 默认打开屏幕**：
+  - 解决 macOS 打开新 App 时窗口可能出现在随机历史屏幕的问题，支持 4 种策略：跟随系统默认（不干预）、**当前 Dock 栏所在屏幕**、**当前活跃屏幕（焦点/鼠标）**、**指定固定屏幕**（按屏幕 UUID 绑定，支持控制面板与菜单栏随时切换）。
+  - 仅在启动新 App 或后台 0 窗口 App 重新打开首波标准窗口时生效，内置防异步坐标回弹复核，并支持可选“移动到目标屏幕后自动铺满可用区域”。
+  - 应用在 Dock 栏与菜单栏均可见，切换任务（`Cmd+Tab` 或点击 Dock 图标）都能直接切回控制面板；关闭控制窗口后应用仍保留在 Dock 与菜单栏中运行。
+- **与原版一致的 `Cmd+Tab` 交互与视觉样式**：
+  - `Cmd+Tab`：选中当前屏幕的下一个 App / 窗口。
+  - 快速按下并释放 `Cmd+Tab`：直接秒切，不绘制悬浮面板。
+  - 按住 `Cmd` 超过约 `0.3s`：弹出深色圆角悬浮面板（与原 Hammerspoon 版配色、布局、字号、角标保持一致）。
+  - 按住 `Cmd` 连续按 `Tab`：继续向更老的候选移动；`Cmd+Shift+Tab`：反向移动。
+  - 松开 `Cmd` / 按 `Return`：切到当前选中项；按 `Esc`：取消本次切换并清理面板。
+  - 面板打开时按 `1-9`：直达当前屏幕可见区域中对应编号的候选。
+  - 面板打开时按 `M`：切换“自动铺满可用区域”（不进入原生全屏，不遮住菜单栏和 Dock）。
+  - 面板打开时按 `I`：切换“显示最小化窗口”（最小化窗口显示“最小”角标，聚焦时自动恢复）。
+  - 多屏分多行展示：显示器上下堆叠时按物理上下位置排列；左右排列时当前屏幕排在第一行。
+  - 多窗口 App 自动展开为多个窗口 tile（显示最多两行窗口标题），单窗口 App 显示为 App tile，按每屏独立窗口 MRU 排序。
+  - 鼠标支持：悬停当前屏幕行选中、左键点击任意屏幕行切换（支持跨屏点击）、左键拖动 tile 到其他屏幕行移动窗口（带半透明跟随 Ghost 与目标行高亮）、右键打开管理菜单（隐藏、关闭当前窗口、退出；按住 `Option` 右键额外显示强制退出）。
 
 ## 文件结构
 
 ```text
 cmd_tab/
-  hammerspoon/init.lua
-  karabiner/karabiner.json
-  karabiner/assets/complex_modifications/current-screen-app-switcher.json
-  scripts/install.sh
-  scripts/disable-current-screen-switcher.sh
-  AGENT_PROMPT.md
+  Package.swift
+  Resources/
+    AppIcon.icns
+    Info.plist
+  Sources/
+    CmdTab/
+      App/
+        AppDelegate.swift            # 菜单栏状态项、主控制窗口生命周期
+        AppSettings.swift            # UserDefaults 持久化与 SMAppService 开机自启
+        main.swift                   # App 启动入口
+      Core/
+        EventTapManager.swift        # CGEventTap (HID/Session) 拦截与热键转发
+        MRUTracker.swift             # NSWorkspace + AXObserver 每屏独立 App/窗口 MRU
+        NewAppPlacementService.swift # 新打开 App 首波窗口默认屏幕安置与防回弹复核
+        ScreenLayout.swift           # Cocoa/CG 坐标系转换与多屏排列识别
+        SwitcherController.swift     # 切换会话状态机、0.3s 延迟显示与释放看门狗
+        WindowModels.swift           # 窗口、候选项、屏幕分组与拖拽状态模型
+        WindowService.swift          # CGWindowList 快速枚举、AX 窗口缓存与窗口操控
+      UI/
+        MainWindowView.swift         # SwiftUI 主控制页面（服务开关/权限/行为/自启）
+        SwitcherPanelController.swift # 悬浮切换面板、拖拽 Ghost、右键菜单与 HUD
+  scripts/
+    setup-local-cert.sh              # 可选：在本机登录钥匙串创建并信任自签名代码签名证书
+    build-app.sh                     # 编译并自动选择本地/开发者证书签名生成 build/CmdTab.app
+    install.sh                       # 构建安装到 /Applications/CmdTab.app（自动备份停用旧版冲突配置）
+    disable-current-screen-switcher.sh # 退出 CmdTab.app 并恢复原生 Cmd+Tab
+  hammerspoon/                       # 旧版 Hammerspoon 脚本（历史留存）
+  karabiner/                         # 旧版 Karabiner 配置（历史留存）
+  LICENSE                          # MIT + NO CLAUDE License (MITNC-1.0)
   README.md
+  AGENT_PROMPT.md
 ```
 
-## 关键实现点
+## 构建与安装
 
-- Karabiner 把 `Cmd+Tab` 转成 `Cmd+F18`。
-- Karabiner 把 `Cmd+Shift+Tab` 转成 `Cmd+Shift+F19`。
-- Hammerspoon 监听 `F18/F19`，枚举各屏幕的标准可见窗口并按屏幕分组。
-- 所有屏幕行都会按窗口展开多窗口 App，单窗口 App 仍以 App tile 展示。
-- 展开后的窗口 tile 按每屏独立窗口 MRU 排序，不再把同 App 的多个窗口强行连续排在一起，保证最近两个不同 App/窗口能正常互相切换。
-- Hammerspoon 监听窗口聚焦事件，为每个屏幕维护独立 App MRU 顺序。
-- Hammerspoon 同时维护每个屏幕的窗口 MRU 顺序，避免 macOS 或 IDE 把同 App 多个窗口整体抬高后打乱 `Cmd+Tab` 的最近切换语义。
-- 第一次触发时冻结候选列表，避免系统 MRU 重排导致只能在最近两个 App 之间来回跳。
-- 悬浮面板延迟 `0.3s` 绘制，秒切时只更新候选和选中项，不创建 `hs.canvas`，减少体感卡顿。
-- App 图标采用懒加载：秒切候选构建不读取图标，只有真正显示面板时才加载可见 tile 图标；后台图标预热延后执行，避免和首次切换抢资源。
-- 即使开启“显示最小化窗口”，秒切路径也优先只枚举可见窗口；只有按住到面板显示时才补充最小化窗口，减少 `hs.window.allWindows()` 的冷启动开销。
-- Hammerspoon 使用 `flagsChanged` 监听 `Cmd` 释放，不使用定时器轮询。
-- `eventtap` 和 `hotkey` 对象挂在全局表上，避免被 Lua GC 回收。
-- F18/F19 热键不绑定 repeat 回调，避免 Karabiner 虚拟键状态异常时自动循环选择。
-- App 选择层有释放看门狗兜底，防止 `Cmd` 释放事件丢失后面板残留；如果内部状态已退出但 canvas 还在，watcher 会自动清理。
-- App 图标会缓存并后台预热，候选列表按屏幕单次扫描构建，减少打开面板时的延迟。
-- 悬浮面板使用 `hs.canvas` 绘制，按屏幕分多行展示候选项。
-- 通过 `screen:fullFrame()` 判断 macOS 显示器排列；上下堆叠时按 `y` 坐标从上到下绘制屏幕行，左右排列时仍优先绘制当前屏幕行。
-- 当前屏幕行显示 `1-9` 编号，用于键盘直达。
-- 面板底部提供“自动铺满可用区域”和“显示最小化窗口”两个持久化勾选项，分别可用 `M` 和 `I` 切换。
-- 所有屏幕行都支持鼠标点击，点击其他屏幕的 App 或窗口 tile 会直接跨屏聚焦。
-- 所有屏幕候选项都会按窗口展开多窗口 App，便于鼠标精准命中目标窗口。
-- 聚焦最小化窗口时会先自动恢复窗口，再执行聚焦和可选铺满。
-- 某些 App 的最小化窗口不是标准窗口，例如 `AXDialog`，开启“显示最小化窗口”后也会纳入候选。
-- `focusWindow` 会在聚焦后调用 `window:setFrame(window:screen():frame(), 0)`，让窗口铺满可用区域。
-- 聚焦窗口时使用 `app:activate(false)`，避免把同一 App 在其他屏幕上的窗口一起抬到前台。
-- App 图标右键使用自绘 `hs.canvas` 菜单，不直接执行退出，避免误操作。
-- App 图标或窗口 tile 左键拖动超过阈值后进入移动模式，拖到其他屏幕行会移动对应窗口。
-- 拖拽模式会显示独立半透明 `hs.canvas` ghost，并保持鼠标按下时在图标块内的相对位置，避免 ghost 从鼠标右下角突兀出现。
-- 自动铺满开启时，拖动到目标屏幕后窗口铺满目标屏幕可用区域；关闭时按相对位置和尺寸映射。
+### 0. （可选，推荐本机开发自用）配置本地代码签名证书
 
-## 当前屏幕定义
-
-默认使用当前焦点窗口所在屏幕。如果想改成鼠标在哪个屏幕就切哪个屏幕，修改 `hammerspoon/init.lua` 第一行：
-
-```lua
-local preferMouseScreen = true
-```
-
-## 验证
+如果在本机需要频繁修改代码并重新运行 `install.sh`，使用默认 `ad-hoc` 临时签名会因为每次二进制哈希（`cdhash`）变化而导致 macOS 要求重新授权「辅助功能」。先执行一次本脚本在登录钥匙串创建并信任本地代码签名证书后，后续构建会自动使用该证书签名，**本机更新不再要求重复授权**：
 
 ```bash
-luac -p ~/.hammerspoon/init.lua
-jq empty ~/.config/karabiner/karabiner.json
-hs -c 'local s=currentScreenSwitcherStatus(); return tostring(s.eventTapEnabled), tostring(s.active), tostring(s.candidates)'
+/Users/luca/cmd_tab/scripts/setup-local-cert.sh
 ```
 
-## 回滚
+> 说明：本机自签名证书仅用于当前电脑开发更新；若对外分发 Release 给其他用户且希望更新免重授权、无 Gatekeeper 拦截，需使用 Apple `Developer ID Application` 证书（可通过 `CODESIGN_IDENTITY` 环境变量或自动识别钥匙串）并配合公证。
+
+### 1. 仅编译生成 `.app`
 
 ```bash
-./scripts/disable-current-screen-switcher.sh
+/Users/luca/cmd_tab/scripts/build-app.sh
 ```
 
-回滚脚本会把当前 Hammerspoon 和 Karabiner 配置改名备份，并退出相关 App。重新打开 Karabiner-Elements 后，`Cmd+Tab` 会恢复系统默认行为。
+构建产物位于 `/Users/luca/cmd_tab/build/CmdTab.app`。
 
-## 安全性
+### 2. 编译并安装到 `/Applications/CmdTab.app`
 
-这套方案是用户态配置，不修改 macOS 系统文件，不参与登录前流程。最坏情况通常是 `Cmd+Tab` 不好用、悬浮层卡住、或者 Hammerspoon 报错退出，不会导致重启后无法进入桌面。
+```bash
+/Users/luca/cmd_tab/scripts/install.sh
+```
+
+安装脚本会：
+- 编译并签名生成 `CmdTab.app`，安装到 `/Applications/CmdTab.app`。
+- 若检测到旧版 `~/.config/karabiner/karabiner.json` 或 `~/.hammerspoon/init.lua` 中包含原切换器规则，会自动重命名备份停用，避免 Karabiner 把 `Cmd+Tab` 提前转走。
+- 默认自动打开 `CmdTab.app` 控制面板（传入 `--no-open` 可仅安装不自动弹出）。
+
+首次安装（或从临时 `ad-hoc` 签名切换到本地证书签名）后，请在控制面板中点击**请求授权**（会自动清理旧签名残留记录并弹出授权提示），或在 **系统设置 -> 隐私与安全性 -> 辅助功能** 中重新添加勾选 `CmdTab`（直接反复开关旧条目不会更新 macOS 内部的签名指纹）。
+
+## 已知边界
+
+- **Secure Input（安全键盘输入）**：当焦点位于系统密码输入框或开启了安全键盘输入的终端时，macOS 会屏蔽所有用户态 `CGEventTap`，此时 `Cmd+Tab` 会自动回退为系统原生切换器（这也是不依赖 DriverKit 内核/虚拟键盘驱动的系统级安全边界）。
+
+## 停用与回滚
+
+除了直接在 `CmdTab` 控制面板或菜单栏把总开关关闭（立即恢复官方 `Cmd+Tab`）外，也可以执行脚本彻底退出并停用：
+
+```bash
+/Users/luca/cmd_tab/scripts/disable-current-screen-switcher.sh
+```
+
+## 开源协议
+
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](./LICENSE)
+
+本项目采用 **[MIT + NO CLAUDE License (`MITNC-1.0`)](./LICENSE)**（SPDX 标识：`LicenseRef-MITNC-1.0`）：
+
+- **允许**：对除排除方之外的任何个人或实体，授予类似 MIT 的权限——可免费使用、复制、修改、合并、发布、分发、再许可及售卖本软件及其衍生作品（需保留原版权声明及第 2 节排除条款）。
+- **排除方（No Claude Exclusion）**：明确排除 **Anthropic, PBC** 及其关联实体、代表其行事的人员与代理、以及其拥有/控制/运营的爬虫、训练/微调/蒸馏/评测流水线、产品与内部研究模型，保留一切著作权、专利及文本数据挖掘（TDM）权利。
+- **注意**：由于包含针对特定实体的排除条款，`MITNC-1.0` 属于 **Source-Available（源码可用）** 许可，而非 OSI 认证的标准开源协议（GitHub 识别为 `Other`）。

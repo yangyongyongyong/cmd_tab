@@ -3,38 +3,47 @@ set -euo pipefail
 
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
 timestamp=$(date +%Y%m%d-%H%M%S)
+target_app="/Applications/CmdTab.app"
+should_open=true
 
-if ! command -v brew >/dev/null 2>&1; then
-  print "未检测到 Homebrew。请先安装 Homebrew 后再运行。" >&2
-  exit 1
+for arg in "$@"; do
+  case "$arg" in
+    --no-open)
+      should_open=false
+      ;;
+  esac
+done
+
+"$repo_dir/scripts/build-app.sh"
+
+# 若旧的 CmdTab.app 正在运行，先优雅退出再替换。
+osascript -e 'tell application "CmdTab" to quit' >/dev/null 2>&1 || true
+sleep 0.4
+pkill -x "CmdTab" >/dev/null 2>&1 || true
+sleep 0.2
+
+if [[ -d "$target_app" ]]; then
+  backup_app="/tmp/CmdTab.app.backup-$timestamp"
+  mv "$target_app" "$backup_app"
+  print "已备份现有应用到: $backup_app"
 fi
 
-brew install --cask hammerspoon karabiner-elements
+cp -R "$repo_dir/build/CmdTab.app" "$target_app"
 
-mkdir -p "$HOME/.hammerspoon"
-mkdir -p "$HOME/.config/karabiner/assets/complex_modifications"
-
-if [[ -f "$HOME/.hammerspoon/init.lua" ]]; then
-  cp "$HOME/.hammerspoon/init.lua" "$HOME/.hammerspoon/init.lua.backup-$timestamp"
+# 检查是否残留旧版 Karabiner / Hammerspoon 切换器配置，如有则备份停用，避免快捷键冲突。
+if [[ -f "$HOME/.config/karabiner/karabiner.json" ]] && grep -q "当前屏幕内应用切换" "$HOME/.config/karabiner/karabiner.json" 2>/dev/null; then
+  mv "$HOME/.config/karabiner/karabiner.json" "$HOME/.config/karabiner/karabiner.json.disabled-$timestamp"
+  print "已备份并停用旧版 Karabiner 冲突配置。"
 fi
 
-if [[ -f "$HOME/.config/karabiner/karabiner.json" ]]; then
-  cp "$HOME/.config/karabiner/karabiner.json" "$HOME/.config/karabiner/karabiner.json.backup-$timestamp"
+if [[ -f "$HOME/.hammerspoon/init.lua" ]] && grep -q "currentScreenSwitcher" "$HOME/.hammerspoon/init.lua" 2>/dev/null; then
+  mv "$HOME/.hammerspoon/init.lua" "$HOME/.hammerspoon/init.lua.disabled-$timestamp"
+  print "已备份并停用旧版 Hammerspoon 切换器脚本。"
 fi
 
-cp "$repo_dir/hammerspoon/init.lua" "$HOME/.hammerspoon/init.lua"
-cp "$repo_dir/karabiner/karabiner.json" "$HOME/.config/karabiner/karabiner.json"
-cp "$repo_dir/karabiner/assets/complex_modifications/current-screen-app-switcher.json" "$HOME/.config/karabiner/assets/complex_modifications/current-screen-app-switcher.json"
-
-open -a "Hammerspoon" || true
-open -a "Karabiner-Elements" || true
-
-if command -v hs >/dev/null 2>&1; then
-  hs -c 'hs.reload(); return "reloading"' >/dev/null 2>&1 || true
+if [[ "$should_open" == true ]]; then
+  open "$target_app"
 fi
 
-if [[ -x "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli" ]]; then
-  "/Library/Application Support/org.pqrs/Karabiner-Elements/bin/karabiner_cli" --select-profile "Default profile" >/dev/null 2>&1 || true
-fi
-
-print "安装完成。请在系统设置中给 Hammerspoon 和 Karabiner-Elements 授权辅助功能/输入监控。"
+print "安装完成: $target_app"
+print "请在控制面板中按提示授予「辅助功能」权限；关闭控制面板后应用会保留在菜单栏运行。"
